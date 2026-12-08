@@ -8,6 +8,7 @@ import NoteCard from '../components/notes/NoteCard';
 import MovieCard from '../components/movies/MovieCard';
 import VaultModal from '../components/vault/VaultModal';
 import NoteModal from '../components/notes/NoteModal';
+import NoteViewModal from '../components/notes/NoteViewModal';
 import MovieModal from '../components/movies/MovieModal';
 import ConfirmDialog from '../components/common/ConfirmDialog';
 import { dashboardApi } from '../api/dashboardApi';
@@ -26,11 +27,11 @@ const DashboardPage = () => {
   const [movies, setMovies] = useState([]);
   const [todayWorkouts, setTodayWorkouts] = useState([]);
   const [todayMeals, setTodayMeals] = useState([]);
-  const [loading, setLoading] = useState(true);
 
   // Modal states
   const [vaultModalOpen, setVaultModalOpen] = useState(false);
   const [editingVault, setEditingVault] = useState(null);
+  const [viewingNote, setViewingNote] = useState(null);
   const [noteModalOpen, setNoteModalOpen] = useState(false);
   const [editingNote, setEditingNote] = useState(null);
   const [movieModalOpen, setMovieModalOpen] = useState(false);
@@ -74,8 +75,8 @@ const DashboardPage = () => {
         const items = moviesRes.value.items || moviesRes.value || [];
         setMovies(items);
       }
-    } finally {
-      setLoading(false);
+    } catch (err) {
+      console.error('Failed to load dashboard data', err);
     }
   };
 
@@ -109,6 +110,30 @@ const DashboardPage = () => {
   };
 
   // Notes handlers
+  const handleEditNoteClick = async (note) => {
+    if (typeof note.notes === 'string') {
+      setEditingNote(note);
+      setNoteModalOpen(true);
+      return;
+    }
+    try {
+      const full = await notesApi.getById(note.id);
+      setEditingNote(full);
+    } catch {
+      setEditingNote(note);
+    }
+    setNoteModalOpen(true);
+  };
+
+  const handleToggleNotePin = async (note) => {
+    try {
+      await notesApi.togglePin(note.id);
+      loadDashboardData();
+    } catch (err) {
+      console.error('Failed to toggle note pin', err);
+    }
+  };
+
   const handleSaveNote = async (data) => {
     try {
       if (editingNote) {
@@ -116,10 +141,12 @@ const DashboardPage = () => {
       } else {
         await notesApi.create(data);
       }
+      setEditingNote(null);
       setNoteModalOpen(false);
       loadDashboardData();
     } catch (err) {
       console.error('Failed to save note', err);
+      throw err;
     }
   };
 
@@ -164,6 +191,9 @@ const DashboardPage = () => {
         await vaultApi.delete(deleteConfirm.item.id);
       } else if (deleteConfirm.type === 'note') {
         await notesApi.delete(deleteConfirm.item.id);
+        if (viewingNote?.id === deleteConfirm.item.id) {
+          setViewingNote(null);
+        }
       } else if (deleteConfirm.type === 'movie') {
         await moviesApi.delete(deleteConfirm.item.id);
       }
@@ -173,6 +203,8 @@ const DashboardPage = () => {
       console.error('Failed to delete item', err);
     }
   };
+
+  const visibleDashboardNotes = notes.slice(0, 3);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
@@ -290,24 +322,23 @@ const DashboardPage = () => {
           </Link>
         </div>
 
-        {notes.length === 0 ? (
+        {visibleDashboardNotes.length === 0 ? (
           <div className="p-8 text-center glass rounded-3xl border border-dashed border-slate-900/10 dark:border-white/10">
             <p className="text-sm text-slate-500 dark:text-slate-400">No notes yet</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {notes.slice(0, 3).map((note) => (
+            {visibleDashboardNotes.map((note) => (
               <NoteCard
                 key={note.id}
                 note={{
                   ...note,
                   content: note.preview || note.content || note.notes,
                 }}
-                onEdit={(n) => {
-                  setEditingNote(n);
-                  setNoteModalOpen(true);
-                }}
+                onView={setViewingNote}
+                onEdit={handleEditNoteClick}
                 onDelete={handleDeleteNoteClick}
+                onTogglePin={handleToggleNotePin}
               />
             ))}
           </div>
@@ -361,9 +392,26 @@ const DashboardPage = () => {
         editingEntry={editingVault}
       />
 
+      <NoteViewModal
+        isOpen={Boolean(viewingNote)}
+        onClose={() => setViewingNote(null)}
+        noteSummary={viewingNote}
+        notesList={visibleDashboardNotes}
+        onSelectNote={setViewingNote}
+        onEdit={handleEditNoteClick}
+        onDelete={handleDeleteNoteClick}
+        onNoteUpdated={(updated) => {
+          setViewingNote(updated);
+          loadDashboardData();
+        }}
+      />
+
       <NoteModal
         isOpen={noteModalOpen}
-        onClose={() => setNoteModalOpen(false)}
+        onClose={() => {
+          setNoteModalOpen(false);
+          setEditingNote(null);
+        }}
         onSave={handleSaveNote}
         editingNote={editingNote}
       />

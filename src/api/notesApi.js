@@ -1,67 +1,61 @@
 import axiosClient from './axiosClient';
 
+const buildNotePayload = (data) => ({
+  topic: data.topic,
+  notes: data.notes ?? data.content,
+  category: data.category || 'General',
+  tags: Array.isArray(data.tags) ? data.tags : [],
+  revisionStatus: data.revisionStatus || 'TO_STUDY',
+  pinned: Boolean(data.pinned),
+  referenceUrl: data.referenceUrl || null,
+});
+
 export const notesApi = {
-  // US-11, US-22, US-23, US-24: Get notes with search, sort, filter, pagination
+  // Get notes with search, category, status, tag, pinnedOnly, sort, date filter, pagination
   getAll: async (params = {}) => {
     const res = await axiosClient.get('/notes', { params });
     return res.data; // PageResponse: { items, page, size, totalItems, totalPages }
   },
 
-  // US-13: Get one note with full content
+  // Get preset + user custom categories
+  getCategories: async () => {
+    const res = await axiosClient.get('/notes/categories');
+    return res.data;
+  },
+
+  // Get one note with full content
   getById: async (id) => {
     const res = await axiosClient.get(`/notes/${id}`);
     return res.data;
   },
 
-  // US-12: Add note (topic, notes)
+  // Create note
   create: async (data) => {
-    const res = await axiosClient.post('/notes', {
-      topic: data.topic,
-      notes: data.notes || data.content,
-    });
+    const res = await axiosClient.post('/notes', buildNotePayload(data));
     return res.data;
   },
 
-  // US-13: Update note
+  // Update note
   update: async (id, data) => {
-    const res = await axiosClient.put(`/notes/${id}`, {
-      topic: data.topic,
-      notes: data.notes || data.content,
-    });
+    const res = await axiosClient.put(`/notes/${id}`, buildNotePayload(data));
     return res.data;
   },
 
-  // US-14: Delete note
+  // Quick toggle pin
+  togglePin: async (id) => {
+    const res = await axiosClient.patch(`/notes/${id}/pin`);
+    return res.data;
+  },
+
+  // Quick update revision status / increment revision counter
+  updateRevision: async (id, payload) => {
+    const res = await axiosClient.patch(`/notes/${id}/revision`, payload);
+    return res.data;
+  },
+
+  // Delete note
   delete: async (id) => {
     const res = await axiosClient.delete(`/notes/${id}`);
     return res.data;
-  },
-
-  // US-27: Export all notes as CSV
-  exportCsv: async () => {
-    const res = await axiosClient.get('/notes/export', {
-      responseType: 'blob',
-    });
-    return res.data;
-  },
-
-  // US-28: Download sample import CSV template
-  getTemplate: async () => {
-    const res = await axiosClient.get('/notes/import/template', {
-      responseType: 'blob',
-    });
-    return res.data;
-  },
-
-  // US-28: Preview or import CSV
-  importCsv: async (file, dryRun = false) => {
-    const formData = new FormData();
-    formData.append('file', file);
-    const res = await axiosClient.post(`/notes/import?dryRun=${dryRun}`, formData, {
-      headers: {
-        'Content-Type': 'multipart/form-data',
-      },
-    });
-    return res.data; // dryRun ? ImportPreviewResponse : ImportResultResponse
   },
 };
